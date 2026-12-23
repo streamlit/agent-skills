@@ -51,12 +51,13 @@ jobs:
           echo "$output"
           grep -q "developing-with-streamlit" <<< "$output"
 
-      - name: Verify deterministic release archive and index.json
+      - name: Verify deterministic release archive, index.json, and plugin ZIP
         run: |
-          python3 scripts/build_release.py --output-dir /tmp/rel-a --verify
-          python3 scripts/build_release.py --output-dir /tmp/rel-b --verify
+          python3 scripts/build_release.py --output-dir /tmp/rel-a --plugin-dir /tmp/plug-a --verify
+          python3 scripts/build_release.py --output-dir /tmp/rel-b --plugin-dir /tmp/plug-b --verify
           cmp /tmp/rel-a/developing-with-streamlit.tar.gz /tmp/rel-b/developing-with-streamlit.tar.gz
           cmp /tmp/rel-a/index.json /tmp/rel-b/index.json
+          cmp /tmp/rel-a/streamlit-plugin.zip /tmp/rel-b/streamlit-plugin.zip
 
       - name: Run mirror sync and packaging tests
         run: pytest tests/test_sync_and_release.py -v

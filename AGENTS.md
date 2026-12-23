@@ -19,10 +19,10 @@ The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit
 - `developing-with-streamlit/` — Verbatim mirror of the upstream meta-skill (`SKILL.md`, `scripts/discover.py`, and any future companion files).
 - `upstream.json` — Provenance record (source repository, ref, subtree path, exact commit SHA, Git subtree SHA, and `mirror_version`).
 - `scripts/sync_upstream.py` — Pull-based sync script that polls `streamlit/streamlit:develop` on GitHub and updates `developing-with-streamlit/` + `upstream.json` only when the subtree bytes or file modes change.
-- `scripts/build_release.py` — Validates `developing-with-streamlit/SKILL.md` frontmatter and builds deterministic `developing-with-streamlit.tar.gz` and v0.2.0 `index.json` release assets.
+- `scripts/build_release.py` — Validates `developing-with-streamlit/SKILL.md` frontmatter and builds deterministic `developing-with-streamlit.tar.gz`, v0.2.0 `index.json`, and Agent Plugins v1.1.0 `streamlit-plugin.zip` + unpacked plugin tree.
 - `skills.sh.json` — Catalog configuration for `skills.sh` (hides retired template entries and redirects historical topic skill slugs to `developing-with-streamlit`).
 - `.github/workflows/sync-upstream.yml` — Hourly scheduled + `workflow_dispatch` pull sync that validates changes and opens/updates a sync PR whenever the upstream meta-skill changes.
-- `.github/workflows/release.yml` — Tags `v<mirror_version>`, builds/verifies deterministic assets, and publishes the GitHub Release when meta-skill updates merge to `main`.
+- `.github/workflows/release.yml` — Tags `v<mirror_version>`, builds/verifies deterministic assets (`developing-with-streamlit.tar.gz`, `index.json`, `streamlit-plugin.zip`), publishes the GitHub Release, and updates the dedicated `plugin` distribution branch when meta-skill updates merge to `main`.
 - `.github/workflows/validate.yml` — Validates provenance parity, `skills-ref`, `gh skill publish --dry-run` (when available), `npx skills` discovery, deterministic release packaging, and mirror unit tests.
 - `tests/test_sync_and_release.py` — Fast offline unit tests for mirror sync, release packaging, and `skills.sh.json`.
 

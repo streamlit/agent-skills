@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
 """Build deterministic release assets for the developing-with-streamlit mirror.
 
-Generates two assets in the output directory from the checked-out skill folder:
+Generates three assets in the output directory from the checked-out skill folder:
   1. developing-with-streamlit.tar.gz — deterministic tar.gz with SKILL.md at root
   2. index.json — Agent Skills Discovery v0.2.0 index referencing the archive
+  3. streamlit-plugin.zip — deterministic Agent Plugins 1.1.0 portable plugin
+     bundle (root plugin.json + .claude-plugin/plugin.json + skills/...)
+
+Optionally writes the unpacked plugin directory tree with --plugin-dir so CI can
+publish it to the dedicated `plugin` distribution branch.
 
 Pure Python stdlib so it runs in any Python 3.10+ environment with no installs.
 """
@@ -17,10 +22,12 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -32,8 +39,31 @@ DEFAULT_REPO = "streamlit/agent-skills"
 DISCOVERY_SCHEMA_URL = (
     "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
 )
+AGENT_PLUGINS_SCHEMA_URL = (
+    "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+)
+AGENT_PLUGINS_ALLOWED_KEYS = frozenset(
+    {
+        "$schema",
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "license",
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
+        "keywords",
+        "extensions",
+    }
+)
+
 ARCHIVE_FILENAME = "developing-with-streamlit.tar.gz"
 INDEX_FILENAME = "index.json"
+PLUGIN_ZIP_FILENAME = "streamlit-plugin.zip"
+PLUGIN_NAME = "streamlit"
 
 _IGNORED_NAMES = {".DS_Store", "__pycache__"}
 _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -85,7 +115,9 @@ def parse_frontmatter(skill_md_text: str) -> dict[str, str]:
                 if non_empty
                 else 0
             )
-            stripped = [ln[indent:] if len(ln) >= indent else "" for ln in block_lines]
+            stripped = [
+                ln[indent:] if len(ln) >= indent else "" for ln in block_lines
+            ]
             if raw_value.startswith(">"):
                 value = " ".join(ln.strip() for ln in stripped if ln.strip())
             else:
@@ -137,7 +169,9 @@ def validate_skill_dir(skill_dir: Path) -> dict[str, str]:
     return fields
 
 
-def _collect_skill_entries(skill_dir: Path) -> tuple[list[str], list[tuple[str, Path]]]:
+def _collect_skill_entries(
+    skill_dir: Path,
+) -> tuple[list[str], list[tuple[str, Path]]]:
     """Return sorted relative directory paths and (rel_path, full_path) file tuples."""
     dirs: list[str] = []
     files: list[tuple[str, Path]] = []
@@ -229,13 +263,184 @@ def build_index_payload(
     }
 
 
+def build_plugin_manifests(
+    *,
+    version: str,
+    repo: str,
+) -> tuple[dict[str, object], dict[str, object]]:
+    """Build (root Agent Plugins 1.1.0 manifest, Claude Code plugin manifest)."""
+    description = (
+        "Build Streamlit apps with version-matched guidance from your "
+        "project's installed Streamlit package."
+    )
+    repo_url = f"https://github.com/{repo}"
+    keywords = [
+        "streamlit",
+        "python",
+        "dashboard",
+        "data-apps",
+        "agent-skills",
+    ]
+
+    portable_manifest: dict[str, object] = {
+        "$schema": AGENT_PLUGINS_SCHEMA_URL,
+        "name": PLUGIN_NAME,
+        "displayName": "Streamlit",
+        "version": version,
+        "description": description,
+        "author": {
+            "name": "Streamlit",
+            "url": "https://streamlit.io",
+        },
+        "homepage": "https://streamlit.io/agents",
+        "repository": repo_url,
+        "license": "Apache-2.0",
+        "privacyPolicyUrl": "https://streamlit.io/privacy-policy",
+        "termsOfServiceUrl": "https://streamlit.io/terms-of-use",
+        "keywords": keywords,
+        "extensions": {
+            "com.openai": {
+                "interface": {
+                    "displayName": "Streamlit",
+                    "shortDescription": (
+                        "Build Streamlit apps with version-matched guidance."
+                    ),
+                    "longDescription": (
+                        "Discovers and loads version-matched Streamlit "
+                        "development docs, references, and starter templates "
+                        "bundled inside your project's installed Streamlit "
+                        "package (>=1.57), with automatic fallback to online "
+                        "docs."
+                    ),
+                    "developerName": "Streamlit",
+                    "category": "Coding",
+                    "capabilities": ["Read"],
+                    "websiteURL": "https://streamlit.io/agents",
+                    "privacyPolicyURL": "https://streamlit.io/privacy-policy",
+                    "termsOfServiceURL": "https://streamlit.io/terms-of-use",
+                    "brandColor": "#FF4B4B",
+                }
+            }
+        },
+    }
+
+    claude_manifest: dict[str, object] = {
+        "name": PLUGIN_NAME,
+        "displayName": "Streamlit",
+        "version": version,
+        "description": description,
+        "author": {
+            "name": "Streamlit",
+            "url": "https://streamlit.io",
+        },
+        "homepage": "https://streamlit.io/agents",
+        "repository": repo_url,
+        "license": "Apache-2.0",
+        "documentationUrl": (
+            "https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents"
+        ),
+        "supportUrl": (
+            "https://github.com/streamlit/streamlit/issues/new"
+            "?template=docs_improvement.yml"
+        ),
+        "privacyPolicyUrl": "https://streamlit.io/privacy-policy",
+        "termsOfServiceUrl": "https://streamlit.io/terms-of-use",
+        "keywords": keywords,
+    }
+
+    return portable_manifest, claude_manifest
+
+
+def collect_plugin_files(
+    *,
+    skill_dir: Path,
+    version: str,
+    repo: str,
+) -> list[tuple[str, bytes, bool]]:
+    """Return sorted (rel_path, content_bytes, is_executable) for the plugin bundle."""
+    portable_manifest, claude_manifest = build_plugin_manifests(
+        version=version, repo=repo
+    )
+    entries: dict[str, tuple[bytes, bool]] = {
+        "plugin.json": (
+            (json.dumps(portable_manifest, indent=2, ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            ),
+            False,
+        ),
+        ".claude-plugin/plugin.json": (
+            (json.dumps(claude_manifest, indent=2, ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            ),
+            False,
+        ),
+    }
+
+    # Include mirrored skill under skills/<skill-name>/...
+    _, skill_files = _collect_skill_entries(skill_dir)
+    for rel_file, full_path in skill_files:
+        data = full_path.read_bytes()
+        plugin_rel = f"skills/{skill_dir.name}/{rel_file}"
+        entries[plugin_rel] = (data, _is_executable(full_path, data))
+
+    # Include README.md and LICENSE for marketplace submissions when available.
+    for doc_name in ("README.md", "LICENSE"):
+        for base in (skill_dir.parent, REPO_ROOT):
+            candidate = base / doc_name
+            if candidate.is_file():
+                entries[doc_name] = (candidate.read_bytes(), False)
+                break
+
+    return [
+        (path, entries[path][0], entries[path][1]) for path in sorted(entries)
+    ]
+
+
+def write_plugin_tree(
+    plugin_dir: Path,
+    entries: list[tuple[str, bytes, bool]],
+) -> None:
+    """Write a clean plugin directory tree to plugin_dir."""
+    if plugin_dir.exists():
+        shutil.rmtree(plugin_dir)
+    plugin_dir.mkdir(parents=True, exist_ok=True)
+    for rel_path, data, is_exec in entries:
+        dest = plugin_dir / rel_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+        if os.name != "nt":
+            dest.chmod(0o755 if is_exec else 0o644)
+
+
+def build_deterministic_plugin_zip(
+    entries: list[tuple[str, bytes, bool]],
+) -> bytes:
+    """Create a byte-deterministic ZIP of the portable Agent Plugin."""
+    raw_buf = io.BytesIO()
+    with zipfile.ZipFile(
+        raw_buf, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=9
+    ) as zf:
+        for rel_path, data, is_exec in entries:
+            info = zipfile.ZipInfo(
+                filename=rel_path, date_time=(1980, 1, 1, 0, 0, 0)
+            )
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3  # Unix permissions
+            mode = 0o100755 if is_exec else 0o100644
+            info.external_attr = mode << 16
+            zf.writestr(info, data)
+    return raw_buf.getvalue()
+
+
 def verify_release_assets(
     *,
     skill_dir: Path,
     archive_path: Path,
     index_path: Path,
+    plugin_zip_path: Path | None = None,
+    expected_version: str | None = None,
 ) -> None:
-    """Verify archive digest, root-level SKILL.md layout, and exact file parity."""
+    """Verify archive digest, root-level SKILL.md layout, index.json, and plugin ZIP."""
     archive_bytes = archive_path.read_bytes()
     actual_digest = f"sha256:{hashlib.sha256(archive_bytes).hexdigest()}"
 
@@ -250,9 +455,15 @@ def verify_release_assets(
     if entry.get("name") != skill_dir.name:
         raise ValueError(f"index.json name mismatch: {entry.get('name')!r}")
     if entry.get("type") != "archive":
-        raise ValueError(f"index.json type must be 'archive', got {entry.get('type')!r}")
+        raise ValueError(
+            f"index.json type must be 'archive', got {entry.get('type')!r}"
+        )
     url = entry.get("url", "")
-    if not isinstance(url, str) or not url.startswith("https://") or not url.endswith(f"/{ARCHIVE_FILENAME}"):
+    if (
+        not isinstance(url, str)
+        or not url.startswith("https://")
+        or not url.endswith(f"/{ARCHIVE_FILENAME}")
+    ):
         raise ValueError(f"Unexpected index.json archive url: {url!r}")
     if entry.get("digest") != actual_digest:
         raise ValueError(
@@ -286,6 +497,58 @@ def verify_release_assets(
                 "Extracted archive files do not match skill directory byte-for-byte."
             )
 
+    if plugin_zip_path is not None:
+        with zipfile.ZipFile(plugin_zip_path, "r") as zf:
+            names = set(zf.namelist())
+            for required in (
+                "plugin.json",
+                ".claude-plugin/plugin.json",
+                f"skills/{skill_dir.name}/SKILL.md",
+            ):
+                if required not in names:
+                    raise ValueError(
+                        f"Plugin ZIP is missing required entry {required!r}."
+                    )
+
+            root_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
+            unknown_keys = set(root_manifest.keys()) - AGENT_PLUGINS_ALLOWED_KEYS
+            if unknown_keys:
+                raise ValueError(
+                    f"plugin.json contains disallowed keys for Agent Plugins 1.1.0: "
+                    f"{sorted(unknown_keys)}"
+                )
+            if root_manifest.get("$schema") != AGENT_PLUGINS_SCHEMA_URL:
+                raise ValueError(
+                    f"Unexpected plugin.json $schema: {root_manifest.get('$schema')!r}"
+                )
+            if root_manifest.get("name") != PLUGIN_NAME:
+                raise ValueError(
+                    f"Unexpected plugin.json name: {root_manifest.get('name')!r}"
+                )
+            if expected_version and root_manifest.get("version") != expected_version:
+                raise ValueError(
+                    f"plugin.json version {root_manifest.get('version')!r} != {expected_version!r}"
+                )
+
+            claude_manifest = json.loads(
+                zf.read(".claude-plugin/plugin.json").decode("utf-8")
+            )
+            if claude_manifest.get("name") != PLUGIN_NAME:
+                raise ValueError("Claude plugin.json name mismatch.")
+            if expected_version and claude_manifest.get("version") != expected_version:
+                raise ValueError("Claude plugin.json version mismatch.")
+
+            skill_prefix = f"skills/{skill_dir.name}/"
+            zip_skill_map = {
+                name[len(skill_prefix) :]: zf.read(name)
+                for name in names
+                if name.startswith(skill_prefix) and not name.endswith("/")
+            }
+            if zip_skill_map != expected_map:
+                raise ValueError(
+                    "Plugin ZIP skills/ directory does not match skill_dir byte-for-byte."
+                )
+
 
 def resolve_tag(explicit_tag: str | None, upstream_json: Path) -> str:
     if explicit_tag:
@@ -303,7 +566,10 @@ def resolve_tag(explicit_tag: str | None, upstream_json: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build deterministic skill release archive and discovery index."
+        description=(
+            "Build deterministic skill release archive, discovery index, and "
+            "portable Agent Plugin package."
+        )
     )
     parser.add_argument(
         "--tag",
@@ -326,7 +592,13 @@ def main(argv: list[str] | None = None) -> int:
         "--output-dir",
         type=Path,
         default=DEFAULT_OUTPUT_DIR,
-        help="Directory where archive and index.json will be written.",
+        help="Directory where release assets will be written.",
+    )
+    parser.add_argument(
+        "--plugin-dir",
+        type=Path,
+        default=None,
+        help="Optional directory where the unpacked Agent Plugin tree will be written.",
     )
     parser.add_argument(
         "--repo",
@@ -336,12 +608,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--verify",
         action="store_true",
-        help="Verify the generated archive and index.json after building.",
+        help="Verify the generated archive, index.json, and plugin ZIP after building.",
     )
     args = parser.parse_args(argv)
 
     fields = validate_skill_dir(args.skill_dir)
     tag = resolve_tag(args.tag, args.upstream_json)
+    version = tag.lstrip("v")
 
     archive_bytes = build_deterministic_tar_gz(args.skill_dir)
     index_payload = build_index_payload(
@@ -351,27 +624,44 @@ def main(argv: list[str] | None = None) -> int:
         tag=tag,
         archive_bytes=archive_bytes,
     )
+    plugin_entries = collect_plugin_files(
+        skill_dir=args.skill_dir,
+        version=version,
+        repo=args.repo,
+    )
+    plugin_zip_bytes = build_deterministic_plugin_zip(plugin_entries)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     archive_path = args.output_dir / ARCHIVE_FILENAME
     index_path = args.output_dir / INDEX_FILENAME
+    plugin_zip_path = args.output_dir / PLUGIN_ZIP_FILENAME
 
     archive_path.write_bytes(archive_bytes)
     index_path.write_text(
         json.dumps(index_payload, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    plugin_zip_path.write_bytes(plugin_zip_bytes)
+
+    if args.plugin_dir is not None:
+        write_plugin_tree(args.plugin_dir, plugin_entries)
 
     if args.verify:
         verify_release_assets(
             skill_dir=args.skill_dir,
             archive_path=archive_path,
             index_path=index_path,
+            plugin_zip_path=plugin_zip_path,
+            expected_version=version,
         )
 
     digest = index_payload["skills"][0]["digest"]  # type: ignore[index]
+    plugin_digest = f"sha256:{hashlib.sha256(plugin_zip_bytes).hexdigest()}"
     print(f"Built {archive_path} ({len(archive_bytes)} bytes, {digest})")
     print(f"Built {index_path} (tag {tag})")
+    print(
+        f"Built {plugin_zip_path} ({len(plugin_zip_bytes)} bytes, {plugin_digest})"
+    )
     return 0
 
 
