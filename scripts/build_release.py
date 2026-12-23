@@ -65,6 +65,14 @@ INDEX_FILENAME = "index.json"
 PLUGIN_ZIP_FILENAME = "streamlit-plugin.zip"
 PLUGIN_NAME = "streamlit"
 
+DEFAULT_OPENAI_SKILL_YAML = (
+    "interface:\n"
+    '  display_name: "Developing with Streamlit"\n'
+    '  short_description: "Build Streamlit apps with version-matched docs"\n'
+    '  brand_color: "#FF4B4B"\n'
+    '  default_prompt: "Use $developing-with-streamlit to build or improve my Streamlit app."\n'
+)
+
 _IGNORED_NAMES = {".DS_Store", "__pycache__"}
 _NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 _XML_TAG_RE = re.compile(r"<[^>]+>")
@@ -383,6 +391,14 @@ def collect_plugin_files(
         plugin_rel = f"skills/{skill_dir.name}/{rel_file}"
         entries[plugin_rel] = (data, _is_executable(full_path, data))
 
+    # Provide Codex skill picker metadata if upstream doesn't already ship one.
+    openai_yaml_rel = f"skills/{skill_dir.name}/agents/openai.yaml"
+    if openai_yaml_rel not in entries:
+        entries[openai_yaml_rel] = (
+            DEFAULT_OPENAI_SKILL_YAML.encode("utf-8"),
+            False,
+        )
+
     # Include README.md and LICENSE for marketplace submissions when available.
     for doc_name in ("README.md", "LICENSE"):
         for base in (skill_dir.parent, REPO_ROOT):
@@ -544,7 +560,15 @@ def verify_release_assets(
                 for name in names
                 if name.startswith(skill_prefix) and not name.endswith("/")
             }
-            if zip_skill_map != expected_map:
+            if "agents/openai.yaml" not in zip_skill_map:
+                raise ValueError(
+                    "Plugin ZIP is missing skills/<name>/agents/openai.yaml."
+                )
+            expected_plugin_skill_map = dict(expected_map)
+            expected_plugin_skill_map.setdefault(
+                "agents/openai.yaml", DEFAULT_OPENAI_SKILL_YAML.encode("utf-8")
+            )
+            if zip_skill_map != expected_plugin_skill_map:
                 raise ValueError(
                     "Plugin ZIP skills/ directory does not match skill_dir byte-for-byte."
                 )

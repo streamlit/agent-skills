@@ -288,6 +288,12 @@ def test_build_release_and_plugin_are_deterministic_and_verify(
         assert ".claude-plugin/plugin.json" in znames
         assert "skills/developing-with-streamlit/SKILL.md" in znames
         assert "skills/developing-with-streamlit/scripts/discover.py" in znames
+        assert "skills/developing-with-streamlit/agents/openai.yaml" in znames
+        openai_yaml = zf.read(
+            "skills/developing-with-streamlit/agents/openai.yaml"
+        ).decode("utf-8")
+        assert 'display_name: "Developing with Streamlit"' in openai_yaml
+        assert "$developing-with-streamlit" in openai_yaml
         root_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
         assert root_manifest["$schema"] == build_release.AGENT_PLUGINS_SCHEMA_URL
         assert set(root_manifest.keys()) <= build_release.AGENT_PLUGINS_ALLOWED_KEYS
