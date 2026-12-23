@@ -61,12 +61,13 @@ jobs:
             echo "gh skill subcommand not available in $(gh --version | head -n 1); relying on skills-ref + build_release verification."
           fi
 
-      - name: Build and verify deterministic release assets
+      - name: Build and verify deterministic release and plugin assets
         id: build
         run: |
           python3 scripts/build_release.py \
             --tag "${{ steps.meta.outputs.mirror_tag }}" \
             --output-dir dist \
+            --plugin-dir /tmp/plugin-tree \
             --verify
           DIGEST="$(python3 -c 'import json; print(json.load(open("dist/index.json"))["skills"][0]["digest"])')"
           echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
@@ -102,16 +103,17 @@ jobs:
         run: |
           NOTES_FILE="/tmp/release-notes.md"
           cat > "$NOTES_FILE" <<EOF
-          Mirror release \`${TAG}\` of the \`developing-with-streamlit\` launcher skill.
+          Mirror release \`${TAG}\` of the \`developing-with-streamlit\` meta-skill.
 
           ## Upstream provenance
           - **Source repository (ground truth):** [\`streamlit/streamlit\`](https://github.com/streamlit/streamlit) (\`${UPSTREAM_REF}\`)
           - **Upstream commit:** [\`${UPSTREAM_COMMIT}\`](https://github.com/streamlit/streamlit/commit/${UPSTREAM_COMMIT})
-          - **Launcher subtree SHA:** \`${SUBTREE_SHA}\`
+          - **Skill subtree SHA:** \`${SUBTREE_SHA}\`
 
           ## Release assets
           - \`developing-with-streamlit.tar.gz\` (\`${DIGEST}\`)
           - \`index.json\` (Agent Skills Discovery v0.2.0)
+          - \`streamlit-plugin.zip\` (Agent Plugins v1.1.0 portable plugin bundle)
 
           ## Install pinned version
           \`\`\`sh
@@ -125,7 +127,7 @@ jobs:
           if [[ "$RELEASE_STATE" == "published" ]]; then
             echo "Published release ${TAG} already exists; verifying existing assets."
             TMP_VERIFY="$(mktemp -d)"
-            for ASSET in developing-with-streamlit.tar.gz index.json; do
+            for ASSET in developing-with-streamlit.tar.gz index.json streamlit-plugin.zip; do
               if gh release download "$TAG" --pattern "$ASSET" --dir "$TMP_VERIFY" 2>/dev/null; then
                 if ! cmp -s "dist/${ASSET}" "${TMP_VERIFY}/${ASSET}"; then
                   echo "ERROR: Published asset ${ASSET} on ${TAG} differs from rebuilt bytes." >&2
@@ -137,30 +139,61 @@ jobs:
                 gh release upload "$TAG" "dist/${ASSET}"
               fi
             done
-            exit 0
-          fi
-
-          if [[ "$RELEASE_STATE" == "missing" ]]; then
-            gh release create "$TAG" \
-              --draft \
-              --title "${TAG}" \
-              --notes-file "$NOTES_FILE"
           else
-            gh release edit "$TAG" \
-              --title "${TAG}" \
-              --notes-file "$NOTES_FILE"
+            if [[ "$RELEASE_STATE" == "missing" ]]; then
+              gh release create "$TAG" \
+                --draft \
+                --title "${TAG}" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release edit "$TAG" \
+                --title "${TAG}" \
+                --notes-file "$NOTES_FILE"
+            fi
+
+            gh release upload "$TAG" \
+              dist/developing-with-streamlit.tar.gz \
+              dist/index.json \
+              dist/streamlit-plugin.zip \
+              --clobber
+
+            # Verify uploaded assets match local deterministic build before publishing.
+            TMP_VERIFY="$(mktemp -d)"
+            for ASSET in developing-with-streamlit.tar.gz index.json streamlit-plugin.zip; do
+              gh release download "$TAG" --pattern "$ASSET" --dir "$TMP_VERIFY"
+              cmp -s "dist/${ASSET}" "${TMP_VERIFY}/${ASSET}"
+            done
+
+            gh release edit "$TAG" --draft=false --latest
           fi
 
-          gh release upload "$TAG" \
-            dist/developing-with-streamlit.tar.gz \
-            dist/index.json \
-            --clobber
+      - name: Publish portable Agent Plugin to `plugin` branch
+        env:
+          TAG: ${{ steps.meta.outputs.mirror_tag }}
+          UPSTREAM_COMMIT: ${{ steps.meta.outputs.upstream_commit }}
+        run: |
+          PLUGIN_BRANCH="plugin"
+          WORKTREE_DIR="/tmp/plugin-worktree"
+          rm -rf "$WORKTREE_DIR"
 
-          # Verify uploaded assets match local deterministic build before publishing.
-          TMP_VERIFY="$(mktemp -d)"
-          gh release download "$TAG" --pattern "developing-with-streamlit.tar.gz" --dir "$TMP_VERIFY"
-          gh release download "$TAG" --pattern "index.json" --dir "$TMP_VERIFY"
-          cmp -s dist/developing-with-streamlit.tar.gz "${TMP_VERIFY}/developing-with-streamlit.tar.gz"
-          cmp -s dist/index.json "${TMP_VERIFY}/index.json"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          gh release edit "$TAG" --draft=false --latest
+          if git fetch origin "${PLUGIN_BRANCH}:refs/remotes/origin/${PLUGIN_BRANCH}" 2>/dev/null; then
+            git worktree add -B "$PLUGIN_BRANCH" "$WORKTREE_DIR" "refs/remotes/origin/${PLUGIN_BRANCH}"
+          else
+            git worktree add --orphan -b "$PLUGIN_BRANCH" "$WORKTREE_DIR"
+          fi
+
+          # Replace tracked files in the plugin branch worktree with the freshly generated tree.
+          find "$WORKTREE_DIR" -mindepth 1 -maxdepth 1 ! -name ".git" -exec rm -rf {} +
+          cp -a /tmp/plugin-tree/. "$WORKTREE_DIR/"
+
+          cd "$WORKTREE_DIR"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Branch ${PLUGIN_BRANCH} already up to date for ${TAG}."
+          else
+            git commit -m "Publish Agent Plugin ${TAG} (upstream streamlit/streamlit@${UPSTREAM_COMMIT:0:12})"
+            git push origin "${PLUGIN_BRANCH}"
+          fi

@@ -1,4 +1,4 @@
-"""Unit tests for mirror sync, release packaging, and catalog configuration.
+"""Unit tests for mirror sync, release packaging, plugin build, and catalog config.
 
 Tests for the meta-skill itself (discover.py behavior, environment resolution,
 fallback exit codes) live upstream in streamlit/streamlit. This suite only
@@ -13,6 +13,7 @@ import os
 import stat
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -204,10 +205,15 @@ def test_parse_frontmatter_handles_quoted_and_block_scalars() -> None:
         "  line two.\n"
         "---\n"
     )
-    assert build_release.parse_frontmatter(folded)["description"] == "Line one line two."
+    assert (
+        build_release.parse_frontmatter(folded)["description"]
+        == "Line one line two."
+    )
 
 
-def test_build_release_is_deterministic_and_verifies(tmp_path: Path) -> None:
+def test_build_release_and_plugin_are_deterministic_and_verify(
+    tmp_path: Path,
+) -> None:
     skill_dir = tmp_path / "developing-with-streamlit"
     (skill_dir / "scripts").mkdir(parents=True)
     (skill_dir / "SKILL.md").write_text(
@@ -224,8 +230,10 @@ def test_build_release_is_deterministic_and_verifies(tmp_path: Path) -> None:
 
     out1 = tmp_path / "out1"
     out2 = tmp_path / "out2"
+    plug1 = tmp_path / "plug1"
+    plug2 = tmp_path / "plug2"
 
-    for out in (out1, out2):
+    for out, plug in ((out1, plug1), (out2, plug2)):
         rc = build_release.main(
             [
                 "--tag",
@@ -234,6 +242,8 @@ def test_build_release_is_deterministic_and_verifies(tmp_path: Path) -> None:
                 str(skill_dir),
                 "--output-dir",
                 str(out),
+                "--plugin-dir",
+                str(plug),
                 "--verify",
             ]
         )
@@ -243,7 +253,13 @@ def test_build_release_is_deterministic_and_verifies(tmp_path: Path) -> None:
     tar2 = (out2 / build_release.ARCHIVE_FILENAME).read_bytes()
     assert tar1 == tar2
 
-    index = json.loads((out1 / build_release.INDEX_FILENAME).read_text(encoding="utf-8"))
+    zip1 = (out1 / build_release.PLUGIN_ZIP_FILENAME).read_bytes()
+    zip2 = (out2 / build_release.PLUGIN_ZIP_FILENAME).read_bytes()
+    assert zip1 == zip2
+
+    index = json.loads(
+        (out1 / build_release.INDEX_FILENAME).read_text(encoding="utf-8")
+    )
     assert index["$schema"] == build_release.DISCOVERY_SCHEMA_URL
     entry = index["skills"][0]
     assert entry["name"] == "developing-with-streamlit"
@@ -265,6 +281,30 @@ def test_build_release_is_deterministic_and_verifies(tmp_path: Path) -> None:
         assert disc_info.uid == 0
         assert disc_info.gid == 0
 
+    # Verify Agent Plugins 1.1.0 layout inside both the ZIP and unpacked plugin dir.
+    with zipfile.ZipFile(out1 / build_release.PLUGIN_ZIP_FILENAME, "r") as zf:
+        znames = set(zf.namelist())
+        assert "plugin.json" in znames
+        assert ".claude-plugin/plugin.json" in znames
+        assert "skills/developing-with-streamlit/SKILL.md" in znames
+        assert "skills/developing-with-streamlit/scripts/discover.py" in znames
+        assert "skills/developing-with-streamlit/agents/openai.yaml" in znames
+        openai_yaml = zf.read(
+            "skills/developing-with-streamlit/agents/openai.yaml"
+        ).decode("utf-8")
+        assert 'display_name: "Developing with Streamlit"' in openai_yaml
+        assert "$developing-with-streamlit" in openai_yaml
+        root_manifest = json.loads(zf.read("plugin.json").decode("utf-8"))
+        assert root_manifest["$schema"] == build_release.AGENT_PLUGINS_SCHEMA_URL
+        assert set(root_manifest.keys()) <= build_release.AGENT_PLUGINS_ALLOWED_KEYS
+        assert root_manifest["name"] == "streamlit"
+        assert root_manifest["version"] == "1.1.0"
+        assert "com.openai" in root_manifest["extensions"]
+
+    assert (plug1 / "plugin.json").is_file()
+    assert (plug1 / ".claude-plugin" / "plugin.json").is_file()
+    assert (plug1 / "skills" / "developing-with-streamlit" / "SKILL.md").is_file()
+
 
 def test_real_repo_skill_and_catalog_config(tmp_path: Path) -> None:
     rc = build_release.main(
@@ -274,13 +314,17 @@ def test_real_repo_skill_and_catalog_config(tmp_path: Path) -> None:
             "--upstream-json",
             str(REPO_ROOT / "upstream.json"),
             "--output-dir",
-            str(tmp_path),
+            str(tmp_path / "dist"),
+            "--plugin-dir",
+            str(tmp_path / "plugin"),
             "--verify",
         ]
     )
     assert rc == 0
 
-    catalog = json.loads((REPO_ROOT / "skills.sh.json").read_text(encoding="utf-8"))
+    catalog = json.loads(
+        (REPO_ROOT / "skills.sh.json").read_text(encoding="utf-8")
+    )
     assert catalog["$schema"] == "https://skills.sh/schemas/skills.sh.schema.json"
     assert "template-skill" in catalog["hidden"]
     assert catalog["redirects"]
