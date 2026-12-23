@@ -4,16 +4,14 @@
 
 The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** for both the meta-skill and the bundled Streamlit skills.
 
-## Where to file issues and contribute
+## Reporting issues
 
-- **Any issue with the Streamlit skills or meta-skill** → open an issue in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
-- **Changes to the meta-skill (`SKILL.md`, `scripts/discover.py`)** → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit) targeting [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit). Once merged to `develop`, this mirror picks it up automatically.
-- **New or updated Streamlit skill content** (dashboards, themes, layouts, custom components, etc.) → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit) targeting [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills).
-- **Mirror sync, release packaging, `skills.sh.json`, installer compatibility, or mirror documentation** → open an issue or PR in this repository.
+- **Any issue or suggestion for the Streamlit skills or meta-skill** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
+- **Installer compatibility, packaging, or mirror issues** → [open an issue in this repository](https://github.com/streamlit/agent-skills/issues/new).
 
-Please do not submit hand-edited changes to `developing-with-streamlit/` in this repository — CI enforces exact parity with the upstream commit recorded in `upstream.json`.
+## Maintainer checks
 
-## Running checks locally
+Do not hand-edit `developing-with-streamlit/` in this repository — make meta-skill changes in `streamlit/streamlit` under [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit) and let the automated sync pick them up. CI enforces exact parity with `upstream.json`.
 
 ```sh
 python3 scripts/sync_upstream.py --check

@@ -8,7 +8,22 @@ This lightweight meta-skill automatically discovers the full, version-matched St
 
 ## Quick install
 
-Project scope is the default. Add `-g` for a single user-wide install across all projects, and `-a` / `--agent` to target specific coding agents.
+### Recommended: `streamlit skills` CLI (Streamlit 1.58+)
+
+If you already have Streamlit **1.58 or newer** installed, the simplest and recommended way to install the skill is the built-in CLI (works offline and requires no Node.js or extra tools):
+
+```sh
+streamlit skills
+
+# Non-interactive (scripts / CI)
+streamlit skills --yes
+```
+
+It lets you install at project scope (linked directly to your project's Streamlit package) or user scope (works across all projects on your machine). See the [Streamlit coding-agents guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents) for details.
+
+### Cross-agent installers (`npx skills` / `gh skill`)
+
+If you don't have a Streamlit environment set up yet, or prefer managing all your coding-agent skills through one installer, install from this repository directly. Project scope is the default; add `-g` for a user-wide install and `-a` / `--agent` to target specific agents.
 
 ```sh
 # Install into the current project
@@ -22,9 +37,7 @@ npx skills add streamlit/agent-skills --skill developing-with-streamlit -g \
 gh skill install streamlit/agent-skills developing-with-streamlit --agent codex --scope user
 ```
 
-> **Already inside a Streamlit 1.58+ project environment?** You can also run `streamlit skills` (or `streamlit skills --yes` in scripts/CI) to install directly from your local Streamlit package — see the [Streamlit coding-agents guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents). Pick **one** installer per destination directory so installers don't overwrite each other.
-
-> **Windows without symlink privileges:** Pass `--copy` to `npx skills add` for project-scoped installs.
+> Pick **one** installer per destination directory so installers don't overwrite each other. On **Windows without symlink privileges**, pass `--copy` to `npx skills add` for project-scoped installs.
 
 ## Supported agents
 
@@ -80,13 +93,12 @@ gemini skills install https://github.com/streamlit/agent-skills.git \
 uvx library-skills install --skill developing-with-streamlit --yes
 ```
 
-## Issues and contributing
+## Issues and feedback
 
 The meta-skill and bundled Streamlit skills in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) are the ground truth and are automatically mirrored here:
 
-- **Report a skill issue or suggest an improvement** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml)
-- **Contribute skill changes** → open a PR in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents)
-- **Installer compatibility or mirror issues** → open an issue or PR in this repository (see [CONTRIBUTING.md](CONTRIBUTING.md))
+- **Skill issues or suggestions** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml)
+- **Installer compatibility or mirror issues** → [open an issue in this repository](https://github.com/streamlit/agent-skills/issues/new)
 
 ## Related resources
 
