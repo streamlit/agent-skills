@@ -1,10 +1,10 @@
-# Agent Skills for Streamlit Development
+# Agent Skills for Streamlit
 
-Official Git distribution mirror for the **`developing-with-streamlit`** meta-skill (launcher), automatically synced from [`streamlit/streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit).
+Official agent skill (**`developing-with-streamlit`**) for building Streamlit apps with AI coding agents — including Claude Code, OpenAI Codex, Cursor, Gemini CLI, GitHub Copilot, Google Antigravity, and more.
 
-> **Source of truth:** The meta-skill and bundled Streamlit reference skills live in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) — that repository is the ground truth. Please report any issues or improvements for the skills at [**streamlit/streamlit** (Docs / Skills issue form)](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
+This lightweight meta-skill automatically discovers the full, version-matched Streamlit instructions, references, and templates bundled inside your project's installed `streamlit` package (**1.57+**). Install it once and use it across projects pinned to different Streamlit versions — upgrading `streamlit` automatically gives your agent the matching docs. For older versions or projects without an environment, it falls back to the online Streamlit docs.
 
-The launcher discovers the full Streamlit development instructions, references, and templates bundled inside each project's installed `streamlit` Python package (**1.57+**). Install it once and use it across projects pinned to different Streamlit releases — upgrading Streamlit automatically gives your coding agent the matching docs. For projects pinned below 1.57 or read-only questions without an environment, the launcher falls back to the online Streamlit docs (`https://docs.streamlit.io/llms.txt`).
+> **Source of truth:** The meta-skill and bundled Streamlit skills live in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) and are automatically mirrored here. Please report any issues or suggestions for the skills at [**streamlit/streamlit**](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
 
 ## Quick install
 
@@ -16,41 +16,41 @@ npx skills add streamlit/agent-skills --skill developing-with-streamlit
 
 # Install once globally for multiple agents on this machine
 npx skills add streamlit/agent-skills --skill developing-with-streamlit -g \
-  -a claude-code -a codex -a antigravity
+  -a claude-code -a codex -a gemini-cli -a antigravity
 
-# GitHub CLI equivalent for Codex
+# GitHub CLI equivalent
 gh skill install streamlit/agent-skills developing-with-streamlit --agent codex --scope user
 ```
 
-> **Already inside a Streamlit 1.58+ app environment?** You can also run `streamlit skills` (or `streamlit skills --yes` in scripts/CI) to link directly to the bundled skill from your local Streamlit installation — see the [Streamlit coding-agents guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents). Pick **one** installer per destination directory so installers don't overwrite each other.
+> **Already inside a Streamlit 1.58+ project environment?** You can also run `streamlit skills` (or `streamlit skills --yes` in scripts/CI) to install directly from your local Streamlit package — see the [Streamlit coding-agents guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents). Pick **one** installer per destination directory so installers don't overwrite each other.
 
 > **Windows without symlink privileges:** Pass `--copy` to `npx skills add` for project-scoped installs.
 
 ## Supported agents
 
-Let your installer pick the destination path — global paths can differ across clients and versions.
+Let your installer pick the destination path — global paths vary across clients and versions.
 
 | Agent | `npx skills -a` | `gh skill install --agent` | Notes |
 | --- | --- | --- | --- |
 | Claude Code | `claude-code` | `claude-code` | Discovered in `.claude/skills/` (project) or `~/.claude/skills/` (user). Invoke with `/developing-with-streamlit`. |
 | OpenAI Codex | `codex` | `codex` | Project installs land in `.agents/skills/`. Invoke with `$developing-with-streamlit`. |
+| Gemini CLI | `gemini-cli` | `gemini-cli` | Also supports the native `gemini skills install` command below. |
 | Google Antigravity App / IDE | `antigravity` | `antigravity2.0` (current app) or `antigravity` (legacy IDE path) | Shares `.agents/skills/` at project scope; current user path is `~/.gemini/config/skills/`. |
 | Google Antigravity CLI | `antigravity-cli` | `antigravity-cli` | Uses CLI-specific user directories separately from the IDE. |
 | Cursor | `cursor` | `cursor` | Supports both project and user scope. |
 | GitHub Copilot / VS Code | `github-copilot` | `github-copilot` | Discovered automatically in workspaces. |
-| Gemini CLI | `gemini-cli` | `gemini-cli` | Also supports the native `gemini skills install` command below. |
 | OpenCode | `opencode` | `opencode` | Supports project and user installs via its `skill` tool. |
-| Snowflake Cortex Code (CoCo) | `cortex` | `cortex` | Already ships Streamlit's skill built-in; ordinary CoCo users do not need a separate install. |
+| Snowflake Cortex Code (CoCo) | `cortex` | `cortex` | Already ships Streamlit's skill built-in; no separate install needed. |
 
 For additional clients (Cline, Amp, Pi, Roo Code, Windsurf, Zed, etc.), see the live registries for [`npx skills`](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) and [`gh skill install`](https://cli.github.com/manual/gh_skill_install).
 
-**Manual install:** Copy the entire `developing-with-streamlit/` directory (both `SKILL.md` and `scripts/discover.py`) into your agent's documented skills directory.
+**Manual install:** Copy the entire `developing-with-streamlit/` directory (`SKILL.md` and `scripts/discover.py`) into your agent's skills directory.
 
 ## Pinning, updating, and alternative installers
 
-### Pin to an immutable mirror tag
+### Pin to a release tag
 
-Mirror release tags (such as `v1.1.0`) identify the **launcher** version; each project's installed `streamlit` package still determines the reference docs loaded at runtime.
+Release tags (such as `v1.1.0`) pin the meta-skill version; each project's installed `streamlit` package still determines the reference docs loaded at runtime.
 
 ```sh
 npx skills add streamlit/agent-skills@v1.1.0 --skill developing-with-streamlit
@@ -64,12 +64,10 @@ npx skills update
 gh skill update developing-with-streamlit
 ```
 
-Explicit version pins are preserved until you update the pin intentionally.
-
 ### Reproducible project installs
 
 - **With `skills-lock.json`:** Commit the generated `skills-lock.json` and restore with `npx skills install`.
-- **With `package.json`:** Add `"skills": ["streamlit/agent-skills@developing-with-streamlit"]` to `package.json`, run `npx skills sync`, and commit the resulting lockfile.
+- **With `package.json`:** Add `"skills": ["streamlit/agent-skills@developing-with-streamlit"]` to `package.json`, run `npx skills sync`, and commit the lockfile.
 
 ### Native Gemini CLI and Library Skills
 
@@ -82,22 +80,13 @@ gemini skills install https://github.com/streamlit/agent-skills.git \
 uvx library-skills install --skill developing-with-streamlit --yes
 ```
 
-## How this mirror stays up to date
-
-The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth**:
-
-- **Meta-skill (launcher) source:** [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit)
-- **Bundled skill content:** [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills)
-
-An automated hourly workflow in this repository polls `streamlit/streamlit` (`develop`), validates the mirrored skill, and opens/updates a sync PR whenever the upstream meta-skill subtree changes. Exact source provenance (upstream ref, commit SHA, subtree SHA, and mirror version) is recorded in [`upstream.json`](upstream.json), and merging a sync PR automatically tags and publishes a GitHub Release with a deterministic `developing-with-streamlit.tar.gz` archive and Agent Skills Discovery `index.json`.
-
 ## Issues and contributing
 
-- **Any issue with the Streamlit skills or meta-skill** → open an issue in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
-- **Changes to the meta-skill or bundled skill content** → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit).
-- **Mirror sync, packaging, installer compatibility, or release issues** → open an issue or PR in this repository.
+The meta-skill and bundled Streamlit skills in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) are the ground truth and are automatically mirrored here:
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+- **Report a skill issue or suggest an improvement** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml)
+- **Contribute skill changes** → open a PR in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents)
+- **Installer compatibility or mirror issues** → open an issue or PR in this repository (see [CONTRIBUTING.md](CONTRIBUTING.md))
 
 ## Related resources
 

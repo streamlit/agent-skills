@@ -6,7 +6,7 @@ This file provides guidance to AI coding agents (Claude Code, Cursor, Copilot, C
 
 `streamlit/agent-skills` is an automated Git distribution **mirror** for a single skill: `developing-with-streamlit`.
 
-The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** — both the meta-skill (launcher) and the full bundled Streamlit reference skills are authored, maintained, and tested upstream:
+The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** — both the meta-skill and the full bundled Streamlit reference skills are authored, maintained, and tested upstream:
 
 - **Meta-skill source (ground truth, mirrored here):** [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit)
 - **Full bundled skill & references:** [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills)
@@ -22,7 +22,7 @@ The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit
 - `scripts/build_release.py` — Validates `developing-with-streamlit/SKILL.md` frontmatter and builds deterministic `developing-with-streamlit.tar.gz` and v0.2.0 `index.json` release assets.
 - `skills.sh.json` — Catalog configuration for `skills.sh` (hides retired template entries and redirects historical topic skill slugs to `developing-with-streamlit`).
 - `.github/workflows/sync-upstream.yml` — Hourly scheduled + `workflow_dispatch` pull sync that validates changes and opens/updates a sync PR whenever the upstream meta-skill changes.
-- `.github/workflows/release.yml` — Tags `v<mirror_version>`, builds/verifies deterministic assets, and publishes the GitHub Release when launcher updates merge to `main`.
+- `.github/workflows/release.yml` — Tags `v<mirror_version>`, builds/verifies deterministic assets, and publishes the GitHub Release when meta-skill updates merge to `main`.
 - `.github/workflows/validate.yml` — Validates provenance parity, `skills-ref`, `gh skill publish --dry-run` (when available), `npx skills` discovery, deterministic release packaging, and mirror unit tests.
 - `tests/test_sync_and_release.py` — Fast offline unit tests for mirror sync, release packaging, and `skills.sh.json`.
 

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Report a Streamlit skill or launcher issue (upstream)
+  - name: Report a Streamlit agent skill issue (upstream)
     url: https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml
     about: The developing-with-streamlit meta-skill and bundled skills live in streamlit/streamlit (ground truth). Open skill issues there.

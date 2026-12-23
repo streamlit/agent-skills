@@ -2,7 +2,7 @@
 
 `streamlit/agent-skills` is an automated Git distribution mirror for the `developing-with-streamlit` meta-skill.
 
-The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** for both the launcher and the bundled Streamlit skills.
+The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** for both the meta-skill and the bundled Streamlit skills.
 
 ## Where to file issues and contribute
 
