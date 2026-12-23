@@ -1,0 +1,62 @@
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: validate-mirror-and-packaging
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install validation tools
+        run: python -m pip install --upgrade pip pytest skills-ref
+
+      - name: Validate upstream provenance parity
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/sync_upstream.py --check
+
+      - name: Validate skill with skills-ref
+        run: agentskills validate developing-with-streamlit
+
+      - name: Validate with gh skill publish --dry-run (when supported)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh skill publish --help >/dev/null 2>&1; then
+            gh skill publish --dry-run
+          else
+            echo "gh skill subcommand not available in $(gh --version | head -n 1); skipped."
+          fi
+
+      - name: Smoke-test npx skills discovery
+        run: |
+          output="$(npx --yes skills add . --list)"
+          echo "$output"
+          grep -q "developing-with-streamlit" <<< "$output"
+
+      - name: Verify deterministic release archive and index.json
+        run: |
+          python3 scripts/build_release.py --output-dir /tmp/rel-a --verify
+          python3 scripts/build_release.py --output-dir /tmp/rel-b --verify
+          cmp /tmp/rel-a/developing-with-streamlit.tar.gz /tmp/rel-b/developing-with-streamlit.tar.gz
+          cmp /tmp/rel-a/index.json /tmp/rel-b/index.json
+
+      - name: Run mirror sync and packaging tests
+        run: pytest tests/test_sync_and_release.py -v

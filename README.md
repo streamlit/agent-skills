@@ -1,137 +1,111 @@
 # Agent Skills for Streamlit Development
 
-> [!WARNING]
-> **This repository is deprecated and is being archived.**
->
-> The `developing-with-streamlit` **meta-skill now lives in and ships with Streamlit itself** — [**`streamlit/streamlit`**](https://github.com/streamlit/streamlit) is the canonical source of truth. As of Streamlit **1.60+** the meta-skill is bundled in the pip package at [`lib/streamlit/.agents/meta-skill/developing-with-streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit), and `streamlit skills` installs it from your local install — no download from this repo.
->
-> - **Recommended:** `pip install --upgrade streamlit` (1.60+), then `streamlit skills`.
-> - **Existing installs keep working.** This repo stays public and its `v1` tag is preserved, so `npx skills` / `gh skill` / `git clone` installs continue to resolve; `discover.py` runs entirely locally, so archiving does not affect it.
-> - **New development and fixes to the meta-skill happen in [`streamlit/streamlit`](https://github.com/streamlit/streamlit), not here.**
+Official Git distribution mirror for the **`developing-with-streamlit`** meta-skill (launcher), automatically synced from [`streamlit/streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit).
 
-A lightweight **meta-skill** that teaches AI coding assistants (Claude Code, Cursor, and others) how to discover and load the Streamlit development skills bundled inside the Streamlit pip package (1.57+).
+> **Source of truth:** The meta-skill and bundled Streamlit reference skills live in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) — that repository is the ground truth. Please report any issues or improvements for the skills at [**streamlit/streamlit** (Docs / Skills issue form)](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
 
-## What are Agent Skills?
+The launcher discovers the full Streamlit development instructions, references, and templates bundled inside each project's installed `streamlit` Python package (**1.57+**). Install it once and use it across projects pinned to different Streamlit releases — upgrading Streamlit automatically gives your coding agent the matching docs. For projects pinned below 1.57 or read-only questions without an environment, the launcher falls back to the online Streamlit docs (`https://docs.streamlit.io/llms.txt`).
 
-Agent Skills are specialized instruction sets that enhance AI coding assistants' capabilities for specific tasks. Each skill contains instructions, scripts, and resources that the AI loads dynamically to improve performance on Streamlit development workflows.
+## Quick install
 
-The actual skill content (dashboards, themes, layouts, session state, custom components, etc.) ships with Streamlit itself — this repo only contains the entry point that bootstraps discovery.
+Project scope is the default. Add `-g` for a single user-wide install across all projects, and `-a` / `--agent` to target specific coding agents.
 
-## How it works
+```sh
+# Install into the current project
+npx skills add streamlit/agent-skills --skill developing-with-streamlit
 
-Starting with Streamlit 1.57, the full set of Streamlit development skills ships **inside the Streamlit pip package** itself. This repository provides a lightweight **meta-skill** that teaches agents how to discover and load those bundled skills.
+# Install once globally for multiple agents on this machine
+npx skills add streamlit/agent-skills --skill developing-with-streamlit -g \
+  -a claude-code -a codex -a antigravity
 
-The meta-skill ([`developing-with-streamlit/SKILL.md`](developing-with-streamlit/SKILL.md)):
-
-1. Detects the active Python interpreter (virtualenv, conda, pipenv, poetry, pdm, uv, or system)
-2. Locates the installed Streamlit package path
-3. Points the agent to the bundled skills at `<streamlit_path>/.agents/skills/`
-4. Falls back to the [online docs](https://docs.streamlit.io/llms-full.txt) for older Streamlit versions
-
-### Install once, works with every project
-
-Because discovery happens dynamically against whichever interpreter is active, a single **user-level install** of this meta-skill works across every project on your machine — regardless of which Streamlit version each project pins. Upgrade a project's Streamlit and the agent automatically picks up the newer bundled skills; no re-install needed.
-
-## Installation
-
-### Recommended: `streamlit skills` (Streamlit 1.58+)
-
-If your project uses **Streamlit 1.58 or newer**, the easiest way to install the skills — at either project or user level — is the built-in command:
-
-```bash
-streamlit skills
+# GitHub CLI equivalent for Codex
+gh skill install streamlit/agent-skills developing-with-streamlit --agent codex --scope user
 ```
 
-The interactive CLI lets you choose where to install:
+> **Already inside a Streamlit 1.58+ app environment?** You can also run `streamlit skills` (or `streamlit skills --yes` in scripts/CI) to link directly to the bundled skill from your local Streamlit installation — see the [Streamlit coding-agents guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents). Pick **one** installer per destination directory so installers don't overwrite each other.
 
-- **Project level** — the bundled skills are symlinked into the current project (under `.agents/skills/`, plus `.claude/skills/` when Claude Code is detected) from the active Streamlit package, so they stay in sync with the installed Streamlit version.
-- **User/global level** — installs **this repo's meta-skill** for your user account, so it works across every project on your machine and resolves the bundled skills dynamically against whichever Streamlit version each project uses.
+> **Windows without symlink privileges:** Pass `--copy` to `npx skills add` for project-scoped installs.
 
-The command is idempotent — safe to run multiple times. Add `--yes` to skip the interactive prompt (e.g. in CI or scripts):
+## Supported agents
 
-```bash
-streamlit skills --yes
+Let your installer pick the destination path — global paths can differ across clients and versions.
+
+| Agent | `npx skills -a` | `gh skill install --agent` | Notes |
+| --- | --- | --- | --- |
+| Claude Code | `claude-code` | `claude-code` | Discovered in `.claude/skills/` (project) or `~/.claude/skills/` (user). Invoke with `/developing-with-streamlit`. |
+| OpenAI Codex | `codex` | `codex` | Project installs land in `.agents/skills/`. Invoke with `$developing-with-streamlit`. |
+| Google Antigravity App / IDE | `antigravity` | `antigravity2.0` (current app) or `antigravity` (legacy IDE path) | Shares `.agents/skills/` at project scope; current user path is `~/.gemini/config/skills/`. |
+| Google Antigravity CLI | `antigravity-cli` | `antigravity-cli` | Uses CLI-specific user directories separately from the IDE. |
+| Cursor | `cursor` | `cursor` | Supports both project and user scope. |
+| GitHub Copilot / VS Code | `github-copilot` | `github-copilot` | Discovered automatically in workspaces. |
+| Gemini CLI | `gemini-cli` | `gemini-cli` | Also supports the native `gemini skills install` command below. |
+| OpenCode | `opencode` | `opencode` | Supports project and user installs via its `skill` tool. |
+| Snowflake Cortex Code (CoCo) | `cortex` | `cortex` | Already ships Streamlit's skill built-in; ordinary CoCo users do not need a separate install. |
+
+For additional clients (Cline, Amp, Pi, Roo Code, Windsurf, Zed, etc.), see the live registries for [`npx skills`](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) and [`gh skill install`](https://cli.github.com/manual/gh_skill_install).
+
+**Manual install:** Copy the entire `developing-with-streamlit/` directory (both `SKILL.md` and `scripts/discover.py`) into your agent's documented skills directory.
+
+## Pinning, updating, and alternative installers
+
+### Pin to an immutable mirror tag
+
+Mirror release tags (such as `v1.1.0`) identify the **launcher** version; each project's installed `streamlit` package still determines the reference docs loaded at runtime.
+
+```sh
+npx skills add streamlit/agent-skills@v1.1.0 --skill developing-with-streamlit
+gh skill install streamlit/agent-skills developing-with-streamlit@v1.1.0 --agent claude-code
 ```
 
-### Installing the meta-skill manually (Streamlit 1.57, or other agents)
+### Update an unpinned install
 
-The user/global option above installs the same meta-skill this repository contains (`developing-with-streamlit`). Install it manually if you're on **Streamlit 1.57** (before `streamlit skills` existed), or if you'd rather manage it through your agent's own skill installer (`npx skills`, `gh skill`, etc.).
-
-**Install it once at the user level** — the meta-skill resolves the bundled skills dynamically from whichever Python interpreter is active, so one global install works across every project and every Streamlit version you use (1.57+). Use one of the per-agent methods below.
-
-### Cross-agent: `npx skills`
-
-[`skills`](https://github.com/vercel-labs/skills) ([docs](https://skills.sh)) is a Vercel-published cross-agent installer that supports Claude Code, Cursor, Copilot, Gemini CLI, Codex, and others — one command, all agents:
-
-```bash
-npx skills add streamlit/agent-skills -s developing-with-streamlit -g
+```sh
+npx skills update
+gh skill update developing-with-streamlit
 ```
 
-`-s` picks the specific skill from this repo; `-g` installs at the user level (global) so it works across every project. Drop `-g` to install into the current project's `.<agent>/skills/` directory instead. See `npx skills add --help` for the full flag list.
+Explicit version pins are preserved until you update the pin intentionally.
 
-### Claude Code
+### Reproducible project installs
 
-Anthropic's Claude Code does not yet ship an official `skills install` CLI. Clone this repo and drop the skill folder into your user-level Claude skills directory:
+- **With `skills-lock.json`:** Commit the generated `skills-lock.json` and restore with `npx skills install`.
+- **With `package.json`:** Add `"skills": ["streamlit/agent-skills@developing-with-streamlit"]` to `package.json`, run `npx skills sync`, and commit the resulting lockfile.
 
-```bash
-git clone https://github.com/streamlit/agent-skills.git
-cp -r agent-skills/developing-with-streamlit ~/.claude/skills/
+### Native Gemini CLI and Library Skills
+
+```sh
+# Native Gemini CLI (workspace scope)
+gemini skills install https://github.com/streamlit/agent-skills.git \
+  --path developing-with-streamlit --scope workspace
+
+# Discover skills directly from installed Python dependencies
+uvx library-skills install --skill developing-with-streamlit --yes
 ```
 
-If you prefer project-scoped install, copy to `.claude/skills/` in your repo root instead. See the [Claude Code skills docs](https://docs.anthropic.com/en/docs/claude-code/skills) for the latest guidance.
+## How this mirror stays up to date
 
-### GitHub Copilot
+The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth**:
 
-```bash
-gh skill install streamlit/agent-skills developing-with-streamlit --scope user
-```
+- **Meta-skill (launcher) source:** [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit)
+- **Bundled skill content:** [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills)
 
-Available via the GitHub CLI (`gh`) as of April 2026. Drop `--scope user` to install to the current repo only, or pin a version with `developing-with-streamlit@v1`. See the [Copilot agent skills docs](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/add-skills).
+An automated hourly workflow in this repository polls `streamlit/streamlit` (`develop`), validates the mirrored skill, and opens/updates a sync PR whenever the upstream meta-skill subtree changes. Exact source provenance (upstream ref, commit SHA, subtree SHA, and mirror version) is recorded in [`upstream.json`](upstream.json), and merging a sync PR automatically tags and publishes a GitHub Release with a deterministic `developing-with-streamlit.tar.gz` archive and Agent Skills Discovery `index.json`.
 
-### Cursor
+## Issues and contributing
 
-The same GitHub CLI supports Cursor via `--agent`:
+- **Any issue with the Streamlit skills or meta-skill** → open an issue in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
+- **Changes to the meta-skill or bundled skill content** → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit).
+- **Mirror sync, packaging, installer compatibility, or release issues** → open an issue or PR in this repository.
 
-```bash
-gh skill install streamlit/agent-skills developing-with-streamlit --agent cursor --scope user
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
-See the [Cursor skills docs](https://cursor.com/docs/context/skills) for alternative install flows (Settings UI, manual placement in `~/.cursor/skills/`).
+## Related resources
 
-### Gemini CLI
-
-```bash
-gemini skills install https://github.com/streamlit/agent-skills.git
-```
-
-Defaults to `~/.gemini/skills/` (user scope). Add `--scope workspace` to install locally instead. See the [Gemini CLI skills docs](https://geminicli.com/docs/cli/skills/).
-
-### OpenAI Codex
-
-Codex installs skills interactively. From inside a Codex session, run:
-
-```
-$skill-installer
-```
-
-Then point the installer at `streamlit/agent-skills`. Skills land in `~/.codex/skills/` (user). See the [Codex skills docs](https://developers.openai.com/codex/skills/).
-
-### Snowflake Cortex Code
-
-Already installed — Cortex Code ships this skill by default; no manual step required.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines on creating new skills.
-
-## Related Resources
-
+- [Streamlit for Coding Agents](https://streamlit.io/agents)
+- [Streamlit Coding Agents Guide](https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents)
 - [Agent Skills Specification](https://agentskills.io/specification)
-- [Agent Skills Best Practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices)
-- [Anthropic Skills Repository](https://github.com/anthropics/skills)
 - [Streamlit Documentation](https://docs.streamlit.io)
-- [Streamlit API Reference](https://docs.streamlit.io/library/api-reference)
 
 ## License
 
-This project is licensed under the Apache 2.0 License - see individual skills for their specific licenses.
+This project is licensed under the [Apache 2.0 License](LICENSE).

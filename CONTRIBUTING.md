@@ -1,16 +1,26 @@
 # Contributing
 
-This repository hosts a single **meta-skill** (`developing-with-streamlit`) that teaches AI agents to discover Streamlit development skills bundled inside the Streamlit pip package (1.57+).
+`streamlit/agent-skills` is an automated Git distribution mirror for the `developing-with-streamlit` meta-skill.
 
-## Where to contribute
+The meta-skill in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) is the **ground truth** for both the launcher and the bundled Streamlit skills.
 
-- **New or updated Streamlit skill content** (dashboards, themes, custom components, etc.) → open a PR against [streamlit/streamlit](https://github.com/streamlit/streamlit) targeting [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills). That's where the actual skill content lives.
-- **Changes to this meta-skill** (discovery logic, interpreter detection, fallback behavior, install docs) → open a PR against this repo.
+## Where to file issues and contribute
 
-## Working on the meta-skill
+- **Any issue with the Streamlit skills or meta-skill** → open an issue in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml).
+- **Changes to the meta-skill (`SKILL.md`, `scripts/discover.py`)** → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit) targeting [`lib/streamlit/.agents/meta-skill/developing-with-streamlit/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/meta-skill/developing-with-streamlit). Once merged to `develop`, this mirror picks it up automatically.
+- **New or updated Streamlit skill content** (dashboards, themes, layouts, custom components, etc.) → open a PR against [`streamlit/streamlit`](https://github.com/streamlit/streamlit) targeting [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills).
+- **Mirror sync, release packaging, `skills.sh.json`, installer compatibility, or mirror documentation** → open an issue or PR in this repository.
 
-Read [AGENTS.md](AGENTS.md) first — it describes the meta-skill contract (interpreter detection order, the `streamlit.__path__` lookup, and the fallback to `docs.streamlit.io/llms-full.txt` for pre-1.57 installs). Changes to that contract should be deliberate and reviewed.
+Please do not submit hand-edited changes to `developing-with-streamlit/` in this repository — CI enforces exact parity with the upstream commit recorded in `upstream.json`.
 
-## Authoring skills upstream
+## Running checks locally
 
-If you're contributing skill content to the Streamlit repo, use the existing bundled skills under [`lib/streamlit/.agents/skills/`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents/skills) as reference. The format follows the [Agent Skills specification](https://agentskills.io/specification) — see the [Anthropic best-practices docs](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices) for detailed guidance on writing effective skills. Always verify code examples against the latest Streamlit API at [docs.streamlit.io/llms-full.txt](https://docs.streamlit.io/llms-full.txt).
+```sh
+python3 scripts/sync_upstream.py --check
+uvx --from skills-ref agentskills validate developing-with-streamlit
+npx --yes skills add . --list
+python3 scripts/build_release.py --output-dir /tmp/release-check --verify
+pytest tests/test_sync_and_release.py -v
+```
+
+See [AGENTS.md](AGENTS.md) for the full repository layout and workflow overview.

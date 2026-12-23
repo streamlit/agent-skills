@@ -1,0 +1,130 @@
+name: sync-upstream
+
+on:
+  schedule:
+    # Poll streamlit/streamlit:develop hourly so launcher changes roll out quickly.
+    - cron: "19 * * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Upstream Git ref in streamlit/streamlit (defaults to develop)"
+        required: false
+        default: "develop"
+        type: string
+      mirror_version:
+        description: "Optional explicit mirror version X.Y.Z (defaults to patch bump from upstream.json)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout mirror
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Sync upstream launcher from streamlit/streamlit
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_REF: ${{ inputs.ref }}
+          INPUT_MIRROR_VERSION: ${{ inputs.mirror_version }}
+        run: |
+          args=()
+          if [[ -n "$INPUT_REF" ]]; then
+            args+=(--ref "$INPUT_REF")
+          fi
+          if [[ -n "$INPUT_MIRROR_VERSION" ]]; then
+            args+=(--mirror-version "$INPUT_MIRROR_VERSION")
+          fi
+          python3 scripts/sync_upstream.py "${args[@]}"
+
+      # PRs opened with GITHUB_TOKEN do not trigger `on: pull_request` checks,
+      # so validate the synced skill and release build right here before opening.
+      - name: Validate synced skill, tests, and release assets
+        if: steps.sync.outputs.changed == 'true'
+        run: |
+          python -m pip install --upgrade pip pytest skills-ref
+          agentskills validate developing-with-streamlit
+          python3 scripts/build_release.py --output-dir /tmp/release-check --verify
+          pytest tests/test_sync_and_release.py -v
+
+      - name: Open or update sync PR
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_REF: ${{ steps.sync.outputs.ref }}
+          UPSTREAM_COMMIT: ${{ steps.sync.outputs.commit }}
+          PREV_COMMIT: ${{ steps.sync.outputs.prev_commit }}
+          SUBTREE_SHA: ${{ steps.sync.outputs.subtree_sha }}
+          MIRROR_VERSION: ${{ steps.sync.outputs.mirror_version }}
+          MIRROR_TAG: ${{ steps.sync.outputs.mirror_tag }}
+        run: |
+          BRANCH="sync/upstream-launcher"
+          SHORT_SHA="${UPSTREAM_COMMIT:0:12}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add developing-with-streamlit upstream.json
+          git commit -m "Sync launcher from streamlit/streamlit@${SHORT_SHA} (${MIRROR_TAG})"
+
+          # Avoid noisy force-pushes while an open sync PR already carries the
+          # same upstream launcher subtree (even if unrelated commits landed on develop).
+          NEED_PUSH=true
+          if git fetch origin "${BRANCH}:refs/remotes/origin/${BRANCH}" 2>/dev/null; then
+            REMOTE_SUBTREE="$(git show "refs/remotes/origin/${BRANCH}:upstream.json" 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin).get("subtree_sha",""))' || true)"
+            if [[ "$REMOTE_SUBTREE" == "$SUBTREE_SHA" ]] && git diff --quiet "refs/remotes/origin/${BRANCH}" HEAD -- developing-with-streamlit; then
+              echo "Sync branch ${BRANCH} already carries upstream subtree ${SUBTREE_SHA}; skipping push."
+              NEED_PUSH=false
+            fi
+          fi
+
+          if [[ "$NEED_PUSH" == "true" ]]; then
+            git push --force-with-lease origin "$BRANCH"
+          fi
+
+          DIFF_LINE=""
+          if [[ -n "$PREV_COMMIT" && "$PREV_COMMIT" != "$UPSTREAM_COMMIT" ]]; then
+            DIFF_LINE="- **Upstream diff:** [\`${PREV_COMMIT:0:12}...${SHORT_SHA}\`](https://github.com/streamlit/streamlit/compare/${PREV_COMMIT}...${UPSTREAM_COMMIT})"
+          fi
+
+          TITLE="Sync launcher from streamlit/streamlit@${SHORT_SHA} (${MIRROR_TAG})"
+          BODY=$(cat <<EOF
+          Automated pull sync of \`developing-with-streamlit\` from [\`streamlit/streamlit\`](https://github.com/streamlit/streamlit) (\`${UPSTREAM_REF}\`).
+
+          - **Upstream commit:** [\`${UPSTREAM_COMMIT}\`](https://github.com/streamlit/streamlit/commit/${UPSTREAM_COMMIT})
+          ${DIFF_LINE}
+          - **Launcher subtree SHA:** \`${SUBTREE_SHA}\`
+          - **Planned mirror release tag:** \`${MIRROR_TAG}\` (edit \`mirror_version\` in \`upstream.json\` before merging if you want a minor/major bump)
+
+          > Note: Merge manually (do not use bot auto-merge with \`GITHUB_TOKEN\`) so the push to \`main\` triggers \`.github/workflows/release.yml\` to tag \`${MIRROR_TAG}\` and publish \`developing-with-streamlit.tar.gz\` + \`index.json\`.
+          EOF
+          )
+
+          EXISTING_PR="$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')"
+          if [[ -n "$EXISTING_PR" ]]; then
+            if [[ "$NEED_PUSH" == "true" ]]; then
+              gh pr edit "$EXISTING_PR" --title "$TITLE" --body "$BODY"
+            else
+              echo "Open sync PR #${EXISTING_PR} already carries subtree ${SUBTREE_SHA}; leaving it untouched."
+            fi
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

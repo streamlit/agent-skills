@@ -1,0 +1,8 @@
+{
+  "repository": "streamlit/streamlit",
+  "ref": "develop",
+  "path": "lib/streamlit/.agents/meta-skill/developing-with-streamlit",
+  "commit": "9b7fe4ef7262d8388cb107db1281f94e6796abeb",
+  "subtree_sha": "0878e308947d74aef48edfbfbadcb91bdc895e05",
+  "mirror_version": "1.1.0"
+}

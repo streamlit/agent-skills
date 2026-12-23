@@ -1,0 +1,25 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "hidden": [
+    "template-skill"
+  ],
+  "redirects": {
+    "building-streamlit-chat-ui": "developing-with-streamlit",
+    "building-streamlit-custom-components-v2": "developing-with-streamlit",
+    "building-streamlit-dashboards": "developing-with-streamlit",
+    "building-streamlit-multipage-apps": "developing-with-streamlit",
+    "choosing-streamlit-selection-widgets": "developing-with-streamlit",
+    "connecting-streamlit-to-snowflake": "developing-with-streamlit",
+    "creating-streamlit-themes": "developing-with-streamlit",
+    "displaying-streamlit-data": "developing-with-streamlit",
+    "improving-streamlit-design": "developing-with-streamlit",
+    "optimizing-streamlit-performance": "developing-with-streamlit",
+    "organizing-streamlit-code": "developing-with-streamlit",
+    "setting-up-streamlit-environment": "developing-with-streamlit",
+    "using-streamlit-cli": "developing-with-streamlit",
+    "using-streamlit-custom-components": "developing-with-streamlit",
+    "using-streamlit-layouts": "developing-with-streamlit",
+    "using-streamlit-markdown": "developing-with-streamlit",
+    "using-streamlit-session-state": "developing-with-streamlit"
+  }
+}

@@ -1,0 +1,166 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "developing-with-streamlit/**"
+      - "upstream.json"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read provenance and release version
+        id: meta
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          data = json.loads(Path("upstream.json").read_text(encoding="utf-8"))
+          version = data["mirror_version"]
+          print(f"mirror_version={version}")
+          print(f"mirror_tag=v{version}")
+          print(f"upstream_ref={data.get('ref') or 'develop'}")
+          print(f"upstream_commit={data['commit']}")
+          print(f"subtree_sha={data['subtree_sha']}")
+          PY
+
+      - name: Verify upstream provenance parity
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/sync_upstream.py --check
+
+      - name: Validate with gh skill publish --dry-run (when supported)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh skill publish --help >/dev/null 2>&1; then
+            gh skill publish --dry-run
+          else
+            echo "gh skill subcommand not available in $(gh --version | head -n 1); relying on skills-ref + build_release verification."
+          fi
+
+      - name: Build and verify deterministic release assets
+        id: build
+        run: |
+          python3 scripts/build_release.py \
+            --tag "${{ steps.meta.outputs.mirror_tag }}" \
+            --output-dir dist \
+            --verify
+          DIGEST="$(python3 -c 'import json; print(json.load(open("dist/index.json"))["skills"][0]["digest"])')"
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+
+      - name: Ensure immutable tag points to HEAD
+        run: |
+          TAG="${{ steps.meta.outputs.mirror_tag }}"
+          HEAD_SHA="$(git rev-parse HEAD)"
+
+          if git rev-parse "refs/tags/${TAG}" >/dev/null 2>&1; then
+            TAG_SHA="$(git rev-list -n 1 "refs/tags/${TAG}")"
+            if [[ "$TAG_SHA" != "$HEAD_SHA" ]]; then
+              echo "ERROR: Tag ${TAG} already exists at ${TAG_SHA}, refusing to move it to ${HEAD_SHA}." >&2
+              echo "Bump mirror_version in upstream.json to cut a new release." >&2
+              exit 1
+            fi
+            echo "Tag ${TAG} already exists at HEAD (${HEAD_SHA}); continuing idempotent release reconciliation."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" "$HEAD_SHA" -m "Mirror release ${TAG} (upstream streamlit/streamlit@${{ steps.meta.outputs.upstream_commit }})"
+            git push origin "refs/tags/${TAG}"
+          fi
+
+      - name: Stage, verify, and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.mirror_tag }}
+          UPSTREAM_REF: ${{ steps.meta.outputs.upstream_ref }}
+          UPSTREAM_COMMIT: ${{ steps.meta.outputs.upstream_commit }}
+          SUBTREE_SHA: ${{ steps.meta.outputs.subtree_sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          NOTES_FILE="/tmp/release-notes.md"
+          cat > "$NOTES_FILE" <<EOF
+          Mirror release \`${TAG}\` of the \`developing-with-streamlit\` launcher skill.
+
+          ## Upstream provenance
+          - **Source repository (ground truth):** [\`streamlit/streamlit\`](https://github.com/streamlit/streamlit) (\`${UPSTREAM_REF}\`)
+          - **Upstream commit:** [\`${UPSTREAM_COMMIT}\`](https://github.com/streamlit/streamlit/commit/${UPSTREAM_COMMIT})
+          - **Launcher subtree SHA:** \`${SUBTREE_SHA}\`
+
+          ## Release assets
+          - \`developing-with-streamlit.tar.gz\` (\`${DIGEST}\`)
+          - \`index.json\` (Agent Skills Discovery v0.2.0)
+
+          ## Install pinned version
+          \`\`\`sh
+          npx skills add streamlit/agent-skills@${TAG} --skill developing-with-streamlit
+          gh skill install streamlit/agent-skills developing-with-streamlit@${TAG} --agent claude-code
+          \`\`\`
+          EOF
+
+          RELEASE_STATE="$(gh release view "$TAG" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null || echo "missing")"
+
+          if [[ "$RELEASE_STATE" == "published" ]]; then
+            echo "Published release ${TAG} already exists; verifying existing assets."
+            TMP_VERIFY="$(mktemp -d)"
+            for ASSET in developing-with-streamlit.tar.gz index.json; do
+              if gh release download "$TAG" --pattern "$ASSET" --dir "$TMP_VERIFY" 2>/dev/null; then
+                if ! cmp -s "dist/${ASSET}" "${TMP_VERIFY}/${ASSET}"; then
+                  echo "ERROR: Published asset ${ASSET} on ${TAG} differs from rebuilt bytes." >&2
+                  exit 1
+                fi
+                echo "Verified existing published asset ${ASSET} matches."
+              else
+                echo "Uploading missing asset ${ASSET} to ${TAG}."
+                gh release upload "$TAG" "dist/${ASSET}"
+              fi
+            done
+            exit 0
+          fi
+
+          if [[ "$RELEASE_STATE" == "missing" ]]; then
+            gh release create "$TAG" \
+              --draft \
+              --title "${TAG}" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release edit "$TAG" \
+              --title "${TAG}" \
+              --notes-file "$NOTES_FILE"
+          fi
+
+          gh release upload "$TAG" \
+            dist/developing-with-streamlit.tar.gz \
+            dist/index.json \
+            --clobber
+
+          # Verify uploaded assets match local deterministic build before publishing.
+          TMP_VERIFY="$(mktemp -d)"
+          gh release download "$TAG" --pattern "developing-with-streamlit.tar.gz" --dir "$TMP_VERIFY"
+          gh release download "$TAG" --pattern "index.json" --dir "$TMP_VERIFY"
+          cmp -s dist/developing-with-streamlit.tar.gz "${TMP_VERIFY}/developing-with-streamlit.tar.gz"
+          cmp -s dist/index.json "${TMP_VERIFY}/index.json"
+
+          gh release edit "$TAG" --draft=false --latest
