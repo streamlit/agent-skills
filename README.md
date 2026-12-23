@@ -93,13 +93,12 @@ gemini skills install https://github.com/streamlit/agent-skills.git \
 uvx library-skills install --skill developing-with-streamlit --yes
 ```
 
-## Issues and contributing
+## Issues and feedback
 
 The meta-skill and bundled Streamlit skills in [`streamlit/streamlit`](https://github.com/streamlit/streamlit) are the ground truth and are automatically mirrored here:
 
-- **Report a skill issue or suggest an improvement** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml)
-- **Contribute skill changes** → open a PR in [`streamlit/streamlit`](https://github.com/streamlit/streamlit/tree/develop/lib/streamlit/.agents)
-- **Installer compatibility or mirror issues** → open an issue or PR in this repository (see [CONTRIBUTING.md](CONTRIBUTING.md))
+- **Skill issues or suggestions** → [open an issue in `streamlit/streamlit`](https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml)
+- **Installer compatibility or mirror issues** → [open an issue in this repository](https://github.com/streamlit/agent-skills/issues/new)
 
 ## Related resources
 
