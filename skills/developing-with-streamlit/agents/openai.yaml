@@ -1,0 +1,5 @@
+interface:
+  display_name: "Developing with Streamlit"
+  short_description: "Build Streamlit apps with version-matched docs"
+  brand_color: "#FF4B4B"
+  default_prompt: "Use $developing-with-streamlit to build or improve my Streamlit app."

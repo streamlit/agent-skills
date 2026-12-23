@@ -1,0 +1,41 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "streamlit",
+  "displayName": "Streamlit",
+  "version": "1.2.0",
+  "description": "Build Streamlit apps with version-matched guidance from your project's installed Streamlit package.",
+  "author": {
+    "name": "Streamlit",
+    "url": "https://streamlit.io"
+  },
+  "homepage": "https://streamlit.io/agents",
+  "repository": "https://github.com/streamlit/agent-skills",
+  "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://streamlit.io/privacy-policy",
+  "termsOfServiceUrl": "https://streamlit.io/terms-of-use",
+  "keywords": [
+    "streamlit",
+    "python",
+    "dashboard",
+    "data-apps",
+    "agent-skills"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Streamlit",
+        "shortDescription": "Build Streamlit apps with version-matched guidance.",
+        "longDescription": "Discovers and loads version-matched Streamlit development docs, references, and starter templates bundled inside your project's installed Streamlit package (>=1.57), with automatic fallback to online docs.",
+        "developerName": "Streamlit",
+        "category": "Coding",
+        "capabilities": [
+          "Read"
+        ],
+        "websiteURL": "https://streamlit.io/agents",
+        "privacyPolicyURL": "https://streamlit.io/privacy-policy",
+        "termsOfServiceURL": "https://streamlit.io/terms-of-use",
+        "brandColor": "#FF4B4B"
+      }
+    }
+  }
+}

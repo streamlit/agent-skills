@@ -1,0 +1,24 @@
+{
+  "name": "streamlit",
+  "displayName": "Streamlit",
+  "version": "1.2.0",
+  "description": "Build Streamlit apps with version-matched guidance from your project's installed Streamlit package.",
+  "author": {
+    "name": "Streamlit",
+    "url": "https://streamlit.io"
+  },
+  "homepage": "https://streamlit.io/agents",
+  "repository": "https://github.com/streamlit/agent-skills",
+  "license": "Apache-2.0",
+  "documentationUrl": "https://docs.streamlit.io/develop/concepts/ai-agents/coding-agents",
+  "supportUrl": "https://github.com/streamlit/streamlit/issues/new?template=docs_improvement.yml",
+  "privacyPolicyUrl": "https://streamlit.io/privacy-policy",
+  "termsOfServiceUrl": "https://streamlit.io/terms-of-use",
+  "keywords": [
+    "streamlit",
+    "python",
+    "dashboard",
+    "data-apps",
+    "agent-skills"
+  ]
+}
